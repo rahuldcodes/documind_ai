@@ -1,0 +1,410 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>DocMind AI - Intelligent Document Assistant</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
+    <style>
+        body { background-color: #0b0f19; color: #f3f4f6; font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+        .glass-card { background: rgba(18, 24, 39, 0.75); backdrop-filter: blur(16px); border: 1px solid rgba(255, 255, 255, 0.08); }
+        .accent-gradient { background: linear-gradient(135deg, #6366f1 0%, #a855f7 100%); }
+        .prompt-card { background: rgba(23, 29, 45, 0.6); border: 1px solid rgba(255, 255, 255, 0.06); transition: all 0.2s; }
+        .prompt-card:hover { transform: translateY(-2px); border-color: rgba(99, 102, 241, 0.4); background: rgba(30, 41, 59, 0.85); }
+        .custom-scrollbar::-webkit-scrollbar { width: 5px; }
+        .custom-scrollbar::-webkit-scrollbar-track { background: transparent; }
+        .custom-scrollbar::-webkit-scrollbar-thumb { background: #374151; border-radius: 4px; }
+        .stream-target { white-space: pre-wrap; word-break: break-word; }
+    </style>
+</head>
+<body class="h-screen w-screen overflow-hidden flex flex-col">
+
+<!-- 1. SIGN IN / SIGN UP MODAL -->
+<div id="loginModal" class="fixed inset-0 z-50 flex items-center justify-center bg-[#070a12]/90 backdrop-blur-md">
+    <div class="glass-card rounded-2xl p-8 w-full max-w-md shadow-2xl flex flex-col items-center border border-slate-800">
+        <div class="w-14 h-14 rounded-2xl accent-gradient flex items-center justify-center text-white text-2xl shadow-lg shadow-indigo-500/30 mb-4">
+            <i class="fa-solid fa-brain"></i>
+        </div>
+        <div class="flex items-center gap-2 mb-1">
+            <h1 class="text-2xl font-bold text-white tracking-tight">DocMind</h1>
+            <span class="text-xs bg-indigo-900/60 text-indigo-300 px-2 py-0.5 rounded-full border border-indigo-700/50">AI</span>
+        </div>
+        <p class="text-xs text-slate-400 mb-6">Intelligent Document Assistant</p>
+
+        <h2 id="authTitle" class="text-lg font-semibold text-slate-200 mb-1">Sign in to your account</h2>
+        <p id="authToggle" onclick="toggleAuthMode()" class="text-xs text-indigo-400 cursor-pointer hover:underline mb-4">Or create a new account</p>
+
+        <div id="authError" class="hidden w-full mb-3 px-3 py-2 rounded-lg bg-rose-950/60 border border-rose-700/60 text-rose-300 text-xs text-center"></div>
+
+        <form class="w-full space-y-4" onsubmit="handleAuthSubmit(event)">
+            <div>
+                <label class="block text-xs font-medium text-slate-400 mb-1">Username</label>
+                <div class="relative flex items-center">
+                    <i class="fa-regular fa-user absolute left-3 text-slate-500 text-sm"></i>
+                    <input id="loginUsername" type="text" placeholder="Enter username (default: rahul)" required
+                           class="w-full bg-[#111625] border border-slate-700 rounded-xl px-9 py-2.5 text-sm text-white focus:outline-none focus:border-indigo-500">
+                </div>
+            </div>
+            <div>
+                <label class="block text-xs font-medium text-slate-400 mb-1">Password</label>
+                <div class="relative flex items-center">
+                    <i class="fa-solid fa-lock absolute left-3 text-slate-500 text-sm"></i>
+                    <input id="loginPassword" type="password" placeholder="Enter password" required
+                           class="w-full bg-[#111625] border border-slate-700 rounded-xl px-9 py-2.5 text-sm text-white focus:outline-none focus:border-indigo-500">
+                </div>
+            </div>
+            <button id="authSubmitBtn" type="submit" class="w-full mt-2 accent-gradient text-white font-medium py-2.5 rounded-xl text-sm flex items-center justify-center gap-2 hover:opacity-90 transition shadow-lg shadow-indigo-600/30">
+                <span id="authSubmitText">Sign in</span>
+                <i class="fa-solid fa-arrow-right text-xs"></i>
+            </button>
+        </form>
+
+        <div class="mt-6 flex items-center gap-2 text-xs text-slate-500">
+            <i class="fa-solid fa-sparkles text-indigo-400"></i>
+            <span>RAG Q&A with Semantic Search & Vector Memory</span>
+        </div>
+    </div>
+</div>
+
+<!-- 2. NAVBAR -->
+<header class="h-14 border-b border-slate-800/80 px-6 flex items-center justify-between bg-[#0e1320]/60 backdrop-blur-md">
+    <div class="flex items-center gap-3">
+        <div class="w-8 h-8 rounded-lg accent-gradient flex items-center justify-center text-white text-sm shadow-md">
+            <i class="fa-solid fa-brain"></i>
+        </div>
+        <div class="flex items-center gap-1.5">
+            <span class="font-bold text-white tracking-wide text-sm">DocMind</span>
+            <span class="text-[10px] bg-indigo-900/50 text-indigo-300 px-1.5 py-0.5 rounded border border-indigo-700/50">AI</span>
+        </div>
+    </div>
+    <div class="flex items-center gap-4">
+        <div class="flex items-center gap-1.5 bg-emerald-950/40 text-emerald-400 border border-emerald-800/40 px-3 py-1 rounded-full text-xs">
+            <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+            <span>Streaming</span>
+        </div>
+        <label class="cursor-pointer bg-indigo-600 hover:bg-indigo-500 text-white px-3.5 py-1.5 rounded-lg text-xs font-medium flex items-center gap-2 shadow-sm transition">
+            <i class="fa-solid fa-arrow-up-from-bracket"></i>
+            <span>Upload</span>
+            <input type="file" id="navFileInput" class="hidden" onchange="uploadFile(event)" />
+        </label>
+        <div class="flex items-center gap-2 bg-slate-800/60 px-2.5 py-1 rounded-lg border border-slate-700/60">
+            <div class="w-6 h-6 rounded-full bg-indigo-600 text-[10px] font-bold flex items-center justify-center text-white" id="userAvatar">RA</div>
+            <span class="text-xs text-slate-300" id="userNameLabel">rahul</span>
+        </div>
+    </div>
+</header>
+
+<!-- 3. MAIN WORKSPACE -->
+<div class="flex-1 flex overflow-hidden">
+
+    <!-- SIDEBAR -->
+    <aside class="w-72 border-r border-slate-800/80 bg-[#0d121e]/80 flex flex-col p-4">
+        <div class="flex items-center justify-between mb-4">
+            <div class="flex gap-2">
+                <button class="bg-indigo-600/20 text-indigo-400 border border-indigo-500/30 px-3 py-1 rounded-md text-xs font-medium flex items-center gap-1.5">
+                    <i class="fa-regular fa-file"></i> Docs <span id="docCountBadge" class="text-[10px] bg-indigo-600 text-white rounded-full px-1.5">1</span>
+                </button>
+                <button class="text-slate-400 hover:text-slate-200 px-3 py-1 text-xs font-medium">Chats <span id="chatCountBadge" class="text-[10px] bg-slate-800 text-slate-400 rounded-full px-1.5">0</span></button>
+            </div>
+            <button onclick="refreshDocList()" class="text-slate-500 hover:text-slate-300 text-xs"><i class="fa-solid fa-arrows-rotate"></i></button>
+        </div>
+
+        <label class="cursor-pointer w-full bg-indigo-600/10 hover:bg-indigo-600/20 text-indigo-400 border border-indigo-500/30 py-2 rounded-xl text-xs font-medium flex items-center justify-center gap-2 mb-4 transition">
+            <i class="fa-solid fa-arrow-up-from-bracket"></i>
+            <span>Upload Documents</span>
+            <input type="file" id="sidebarFileInput" class="hidden" onchange="uploadFile(event)" />
+        </label>
+
+        <!-- Document Registry Cards -->
+        <div id="docList" class="flex-1 overflow-y-auto space-y-2 pr-1 custom-scrollbar">
+            <!-- Dynamically populated -->
+        </div>
+    </aside>
+
+    <!-- CHAT & PROMPT WORKSPACE -->
+    <main class="flex-1 flex flex-col bg-[#0b0f19] relative">
+        <div class="px-6 py-3 border-b border-slate-800/40 flex items-center justify-between text-xs text-slate-400">
+            <div class="flex items-center gap-2">
+                <span class="text-indigo-400 font-semibold">#</span>
+                <span id="activeDocTitle">All Documents</span>
+            </div>
+            <div class="flex items-center gap-1 text-[11px] text-emerald-400">
+                <i class="fa-solid fa-bolt text-[10px]"></i>
+                <span>Real time streaming enabled</span>
+            </div>
+        </div>
+
+        <!-- CHAT MESSAGES SCROLLER -->
+        <div id="chatScroller" class="flex-1 overflow-y-auto p-6 space-y-6 custom-scrollbar">
+
+            <!-- Welcome Cards -->
+            <div id="welcomeBoard" class="max-w-4xl mx-auto flex flex-col items-center text-center mt-2">
+                <div class="w-12 h-12 rounded-2xl bg-indigo-600/20 text-indigo-400 border border-indigo-500/30 flex items-center justify-center text-xl mb-3">
+                    <i class="fa-solid fa-robot"></i>
+                </div>
+                <h2 class="text-xl font-bold text-white mb-1">DocMind AI</h2>
+                <p class="text-xs text-slate-400 mb-8">Ask questions across all your indexed documents, or select one from the sidebar.</p>
+
+                <div class="w-full space-y-4 text-left">
+                    <!-- 1. Summarization -->
+                    <div class="glass-card p-4 rounded-2xl border border-indigo-900/30 bg-[#101628]/60">
+                        <div class="flex items-center gap-2 text-xs font-semibold text-indigo-400 mb-3">
+                            <i class="fa-regular fa-file-lines"></i> SUMMARIZATION
+                        </div>
+                        <div class="grid grid-cols-3 gap-3">
+                            <div class="prompt-card p-3 rounded-xl cursor-pointer" onclick="executePrompt('summary')">
+                                <h4 class="text-xs font-medium text-slate-200 mb-1">Executive Summary</h4>
+                                <p class="text-[11px] text-slate-400 line-clamp-2">Provide a concise executive summary of key clauses...</p>
+                            </div>
+                            <div class="prompt-card p-3 rounded-xl cursor-pointer" onclick="executePrompt('give the summary of unit 1')">
+                                <h4 class="text-xs font-medium text-slate-200 mb-1">Unit / Section Notes</h4>
+                                <p class="text-[11px] text-slate-400 line-clamp-2">Extract structured notes from Unit 1 or specific sections...</p>
+                            </div>
+                            <div class="prompt-card p-3 rounded-xl cursor-pointer" onclick="executePrompt('Who is the Lead Architect and Infrastructure Head?')">
+                                <h4 class="text-xs font-medium text-slate-200 mb-1">Key Personnel</h4>
+                                <p class="text-[11px] text-slate-400 line-clamp-2">Identify key roles, leaders, and stakeholders...</p>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- 2. Legal & Compliance -->
+                    <div class="glass-card p-4 rounded-2xl border border-sky-900/30 bg-[#0f172a]/60">
+                        <div class="flex items-center gap-2 text-xs font-semibold text-sky-400 mb-3">
+                            <i class="fa-solid fa-scale-balanced"></i> LEGAL & COMPLIANCE
+                        </div>
+                        <div class="grid grid-cols-3 gap-3">
+                            <div class="prompt-card p-3 rounded-xl cursor-pointer" onclick="executePrompt('What is the monthly uptime availability SLA guarantee?')">
+                                <h4 class="text-xs font-medium text-slate-200 mb-1">SLA & Uptime</h4>
+                                <p class="text-[11px] text-slate-400 line-clamp-2">Check guaranteed availability percentages and SLAs...</p>
+                            </div>
+                            <div class="prompt-card p-3 rounded-xl cursor-pointer" onclick="executePrompt('Which encryption standard is used for data at rest?')">
+                                <h4 class="text-xs font-medium text-slate-200 mb-1">Security & Encryption</h4>
+                                <p class="text-[11px] text-slate-400 line-clamp-2">Verify AES-256, TLS, and compliance standards...</p>
+                            </div>
+                            <div class="prompt-card p-3 rounded-xl cursor-pointer" onclick="executePrompt('What are the key technical requirements?')">
+                                <h4 class="text-xs font-medium text-slate-200 mb-1">Technical Specs</h4>
+                                <p class="text-[11px] text-slate-400 line-clamp-2">Extract architecture and system requirements...</p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+        </div>
+
+        <!-- CHAT INPUT -->
+        <div class="p-4 bg-[#0d121e]/80 border-t border-slate-800/80">
+            <form id="chatForm" onsubmit="handleSend(event)" class="max-w-4xl mx-auto flex items-center gap-3">
+                <input id="queryInput" type="text" placeholder="Execute natural-language semantic query against document context..."
+                       class="flex-1 bg-[#111726] border border-slate-700/80 rounded-xl px-4 py-3 text-sm text-slate-100 placeholder-slate-500 focus:outline-none focus:border-indigo-500 transition shadow-inner">
+                <button type="submit" class="accent-gradient text-white px-5 py-3 rounded-xl text-sm font-medium flex items-center gap-2 hover:opacity-90 transition shadow-lg shadow-indigo-600/30">
+                    <span>Execute</span>
+                    <i class="fa-solid fa-paper-plane text-xs"></i>
+                </button>
+            </form>
+        </div>
+    </main>
+</div>
+
+<!-- SCRIPT LOGIC -->
+<script>
+    let isSignupMode = false;
+    let chatCount = 0;
+
+    function toggleAuthMode() {
+        isSignupMode = !isSignupMode;
+        const errBox = document.getElementById('authError');
+        errBox.classList.add('hidden');
+        errBox.innerText = '';
+
+        document.getElementById('authTitle').innerText = isSignupMode ? 'Create a new account' : 'Sign in to your account';
+        document.getElementById('authToggle').innerText = isSignupMode ? 'Already have an account? Sign in' : 'Or create a new account';
+        document.getElementById('authSubmitText').innerText = isSignupMode ? 'Create account' : 'Sign in';
+    }
+
+    async function handleAuthSubmit(e) {
+        e.preventDefault();
+        const username = document.getElementById('loginUsername').value.trim();
+        const password = document.getElementById('loginPassword').value.trim();
+        const errBox = document.getElementById('authError');
+
+        errBox.classList.add('hidden');
+
+        const endpoint = isSignupMode ? '/api/doc/auth/signup' : '/api/doc/auth/login';
+
+        try {
+            const res = await fetch(endpoint, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ username, password })
+            });
+
+            const data = await res.json();
+
+            if (!res.ok) {
+                errBox.innerText = data.error || 'Authentication failed. Please check credentials.';
+                errBox.classList.remove('hidden');
+                return;
+            }
+
+            const loggedUser = data.user || username;
+            document.getElementById('userNameLabel').innerText = loggedUser;
+            document.getElementById('userAvatar').innerText = loggedUser.substring(0, 2).toUpperCase();
+            document.getElementById('loginModal').classList.add('hidden');
+            refreshDocList();
+        } catch (err) {
+            errBox.innerText = 'Server error: Unable to reach authentication service.';
+            errBox.classList.remove('hidden');
+        }
+    }
+
+    async function refreshDocList() {
+        try {
+            const res = await fetch('/api/doc/list');
+            const docs = await res.json();
+            const container = document.getElementById('docList');
+            container.innerHTML = '';
+            document.getElementById('docCountBadge').innerText = docs.length;
+
+            docs.forEach(doc => {
+                const card = document.createElement('div');
+                card.className = `p-2.5 rounded-xl cursor-pointer border transition ${doc.isActive ? 'bg-indigo-950/40 border-indigo-500/50' : 'bg-slate-900/60 border-slate-800 hover:border-slate-700'}`;
+                card.innerHTML = `
+                    <div class="flex items-center gap-2 overflow-hidden mb-1">
+                        <i class="fa-regular fa-file-pdf text-rose-400 text-sm"></i>
+                        <span class="text-xs font-medium text-slate-200 truncate">${escapeHtml(doc.name)}</span>
+                    </div>
+                    <div class="flex items-center justify-between text-[10px] text-slate-400">
+                        <span class="text-emerald-400 flex items-center gap-1"><i class="fa-regular fa-circle-check"></i> Indexed</span>
+                        <span>${doc.charCount} chars</span>
+                    </div>
+                `;
+                container.appendChild(card);
+                if (doc.isActive) {
+                    document.getElementById('activeDocTitle').innerText = doc.name;
+                }
+            });
+        } catch (err) {
+            console.error(err);
+        }
+    }
+
+    async function uploadFile(e) {
+        const file = e.target.files[0];
+        if (!file) return;
+
+        const fd = new FormData();
+        fd.append('file', file);
+
+        try {
+            const res = await fetch('/api/doc/upload', { method: 'POST', body: fd });
+            const data = await res.json();
+            if (res.ok && data.status === 'INDEXED') {
+                refreshDocList();
+                appendSystemNotice(`Indexed "${data.fileName}" (${data.charCount} chars, ${data.chunks} chunks). Ready for queries.`);
+            } else {
+                alert('Upload failed: ' + (data.error || 'Unknown error'));
+            }
+        } catch (err) {
+            alert('Upload failed: ' + err.message);
+        } finally {
+            e.target.value = '';
+        }
+    }
+
+    function appendSystemNotice(text) {
+        const scroller = document.getElementById('chatScroller');
+        const welcome = document.getElementById('welcomeBoard');
+        if (welcome) welcome.style.display = 'none';
+
+        const notice = document.createElement('div');
+        notice.className = 'flex justify-center';
+        notice.innerHTML = `<div class="text-xs text-emerald-300 bg-emerald-950/50 border border-emerald-800/50 px-4 py-1.5 rounded-full">${escapeHtml(text)}</div>`;
+        scroller.appendChild(notice);
+        scroller.scrollTop = scroller.scrollHeight;
+    }
+
+    function executePrompt(text) {
+        document.getElementById('queryInput').value = text;
+        handleSend(new Event('submit'));
+    }
+
+    function formatMarkdownText(raw) {
+        let safe = escapeHtml(raw);
+        // Render **bold** properly
+        safe = safe.replace(/\*\*(.*?)\*\*/g, '<strong class="text-white font-semibold">$1</strong>');
+        return safe;
+    }
+
+    async function handleSend(e) {
+        e.preventDefault();
+        const input = document.getElementById('queryInput');
+        const q = input.value.trim();
+        if (!q) return;
+
+        const scroller = document.getElementById('chatScroller');
+        const welcome = document.getElementById('welcomeBoard');
+        if (welcome) welcome.style.display = 'none';
+
+        chatCount++;
+        document.getElementById('chatCountBadge').innerText = chatCount;
+
+        // Append User Question
+        const userMsg = document.createElement('div');
+        userMsg.className = 'flex justify-end';
+        userMsg.innerHTML = `<div class="bg-indigo-600 text-white rounded-2xl rounded-tr-sm px-4 py-2.5 max-w-xl text-sm shadow">${escapeHtml(q)}</div>`;
+        scroller.appendChild(userMsg);
+
+        input.value = '';
+        scroller.scrollTop = scroller.scrollHeight;
+
+        // Append AI Response Shell
+        const aiMsg = document.createElement('div');
+        aiMsg.className = 'flex items-start gap-3';
+        aiMsg.innerHTML = `
+            <div class="w-8 h-8 rounded-lg accent-gradient flex-shrink-0 flex items-center justify-center text-white text-xs font-bold mt-1">AI</div>
+            <div class="glass-card border border-slate-800 rounded-2xl rounded-tl-sm p-4 max-w-2xl text-sm text-slate-200 leading-relaxed font-normal shadow-lg stream-target">
+                <span class="inline-block w-2 h-4 bg-indigo-400 animate-pulse"></span>
+            </div>
+        `;
+        scroller.appendChild(aiMsg);
+        scroller.scrollTop = scroller.scrollHeight;
+
+        const streamTarget = aiMsg.querySelector('.stream-target');
+
+        try {
+            const res = await fetch('/api/doc/ask?question=' + encodeURIComponent(q));
+            const data = await res.json();
+            const fullText = data.answer || data.error || "No response received.";
+
+            // Stream line-by-line / chunk-by-chunk while preserving line breaks & bold
+            streamTarget.innerHTML = '';
+            const tokens = fullText.split(/(\s+)/);
+            let accumulated = '';
+            let i = 0;
+
+            function renderNext() {
+                if (i < tokens.length) {
+                    accumulated += tokens[i];
+                    streamTarget.innerHTML = formatMarkdownText(accumulated);
+                    scroller.scrollTop = scroller.scrollHeight;
+                    i++;
+                    setTimeout(renderNext, 12);
+                }
+            }
+            renderNext();
+
+        } catch (err) {
+            streamTarget.innerHTML = `<span class="text-rose-400">Execution Error: ${escapeHtml(err.message)}</span>`;
+        }
+    }
+
+    function escapeHtml(s) {
+        return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    }
+
+    window.onload = refreshDocList;
+</script>
+</body>
+</html>
